@@ -1,0 +1,120 @@
+import "std/core"
+import "std/sync"
+import "std/test"
+import "std/vec"
+
+@derive(Eq, Debug)
+struct Msg {
+    id: i64,
+    text: str,
+}
+
+fn spawn_generic<T>(sink v: T) -> Task<T> {
+    return spawn([sink v] || v)
+}
+
+@test
+fn spawn_join_and_generic() {
+    let t1 = spawn(|| 21 * 2)
+    test.eq(t1.join(), 42)
+
+    let m = Msg { id: 7, text: "hello" }
+    let t2 = spawn_generic(sink m)
+    test.eq(t2.join(), Msg { id: 7, text: "hello" })
+}
+
+@test
+fn detached_task_runs_and_drops() {
+    let done = sync.Atomic.new(0)
+    let d = done.clone()
+    let t = spawn([sink d] || {
+        sleep(10)
+        let _ = d.add(1)
+        return Msg { id: 1, text: "dropped" }
+    })
+    core.drop(sink t)
+    var tries = 0
+    while done.load() == 0 && tries < 200 {
+        sleep(5)
+        tries += 1
+    }
+    test.eq(done.load(), 1 as i64)
+}
+
+@test
+fn fork_join_borrows_disjoint_locals() {
+    var left = 0 as i64
+    var right = 0 as i64
+    join(|| {
+        var i = 1 as i64
+        while i <= 100 {
+            left += i
+            i += 1
+        }
+    }, || {
+        var i = 1 as i64
+        while i <= 100 {
+            right += i * 2
+            i += 1
+        }
+    })
+    test.eq(left, 5050 as i64)
+    test.eq(right, 10100 as i64)
+}
+
+@test
+fn many_tasks_channel_and_mutex() {
+    let rx = sync.Receiver<i64>.new(32)
+    let total = sync.Mutex<i64>.new(0)
+    let count = 500 as i64
+
+    var i = 1 as i64
+    while i <= count {
+        let tx = rx.sender()
+        let m = total.clone()
+        let n = i
+        let t = spawn([sink tx, sink m, n] || {
+            yield()
+            m.lock(|acc| { acc += 1 })
+            let _ = tx.send(n)
+            return 0
+        })
+        core.drop(sink t)
+        i += 1
+    }
+
+    var sum = 0 as i64
+    rx.each(|v| { sum += v })
+    test.eq(sum, count * (count + 1) / 2)
+    test.eq(total.lock(|acc| acc), count)
+}
+
+@test
+fn select_with_timeout_in_tasks() {
+    let rx = sync.Receiver<i64>.new(1)
+    let tx = rx.sender()
+    let producer = spawn([sink tx] || {
+        sleep(25)
+        let _ = tx.send(99)
+        return 0
+    })
+
+    var timed_out = false
+    var got = 0 as i64
+    var done = false
+    while !done {
+        let ok = sync.select(|s| {
+            s.recv(rx, |v| {
+                got = v
+                done = true
+            })
+            s.timeout(5, || {
+                timed_out = true
+            })
+        })
+        if !ok { break }
+    }
+    let _ = producer.join()
+    test.assert(timed_out, "expected at least one timeout before value arrived")
+    test.eq(got, 99 as i64)
+}

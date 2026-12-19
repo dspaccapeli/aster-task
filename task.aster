@@ -1,0 +1,68 @@
+// @aster/task: lightweight threads (D12, option B). Many tasks run on one worker thread per CPU; a task waiting on a
+// channel, a Mutex, select or another task's join gives its worker to the next task instead of blocking it.
+//
+//     let t = task.spawn([sink job] || work(sink job))
+//     let result = t.join()
+//
+// The rules are thread.spawn's: what the closure captures with `sink` moves to the task, and std/sync's types are how
+// tasks and threads share. A task has a 512 KB stack. A C call that blocks, such as reading a file, still holds its
+// worker. Where the runtime cannot switch stacks (another CPU, or tcc), a task is a thread.
+
+extern "C" fn aster_task_spawn_any(f_ptr: rawptr, slot: rawptr, ti: rawptr) -> rawptr
+extern "C" fn aster_task_join_any(t: rawptr)
+extern "C" fn aster_task_release(t: rawptr)
+extern "C" fn aster_task_sleep_ms(ms: i64)
+extern "C" fn aster_task_yield()
+extern "C" fn aster_task_join_both(f: borrow fn(), g: borrow fn())
+
+// A running task returning a value of type T. Dropping it without join lets the task finish on its own
+// and drops its result.
+pub struct Task<T> {
+    raw: rawptr,
+    slot: Ptr<T>,
+}
+
+impl<T> Drop for Task<T> {
+    fn drop(inout self) {
+        unsafe { aster_task_release(self.raw) }
+    }
+}
+
+impl<T> Task<T> {
+    // Waits for the task to finish and returns its function's result.
+    pub fn join(sink self) -> T {
+        unsafe {
+            aster_task_join_any(self.raw)
+            return self.slot.take()
+        }
+    }
+}
+
+// Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(sink job))`.
+pub fn spawn<T>(sink f: once fn() -> T) -> Task<T> {
+    unsafe {
+        let slot: Ptr<T> = ptr_alloc(1)
+        let fp: Ptr<once fn() -> T> = ptr_alloc(1)
+        fp.write(sink f)
+        let raw = aster_task_spawn_any(fp.as_raw(), slot.as_raw(), slot.type_info())
+        fp.free()
+        return Task { raw: raw, slot: slot }
+    }
+}
+
+// Waits ms milliseconds; other tasks run meanwhile.
+pub fn sleep(ms: i64) {
+    unsafe { aster_task_sleep_ms(ms) }
+}
+
+// Lets other tasks run before this one goes on.
+pub fn yield() {
+    unsafe { aster_task_yield() }
+}
+
+// Runs f and g at the same time, f here and g on the work-stealing task pool, and returns when both are done.
+// Unlike spawn, they may borrow this function's variables, since neither outlives the call; the usual rule for
+// two closures in one call keeps them from changing the same variable. Under heavy nesting, g runs here after f.
+pub fn join(f: borrow fn(), g: borrow fn()) {
+    unsafe { aster_task_join_both(f, g) }
+}
