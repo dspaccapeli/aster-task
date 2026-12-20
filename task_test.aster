@@ -24,6 +24,13 @@ fn spawn_join_and_generic() {
 }
 
 @test
+fn task_handle_crosses_tasks() {
+    let inner = spawn(|| 42)
+    let outer = spawn([sink inner] || inner.join())
+    test.eq(outer.join(), 42)
+}
+
+@test
 fn detached_task_runs_and_drops() {
     let done = sync.Atomic.new(0)
     let d = done.clone()
