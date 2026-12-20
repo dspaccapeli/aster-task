@@ -13,7 +13,7 @@ extern "C" fn aster_task_join_any(t: rawptr)
 extern "C" fn aster_task_release(t: rawptr)
 extern "C" fn aster_task_sleep_ms(ms: i64)
 extern "C" fn aster_task_yield()
-extern "C" fn aster_task_join_both(f: borrow fn(), g: borrow fn())
+extern "C" fn aster_task_join_both(f: @sendable borrow fn(), g: @sendable borrow fn())
 
 // A running task returning a value of type T. Dropping it without join lets the task finish on its own
 // and drops its result.
@@ -21,6 +21,9 @@ pub struct Task<T> {
     raw: rawptr,
     slot: Ptr<T>,
 }
+
+@because("the task writes the result before join returns, and only join, which uses the handle up, reads it")
+unsafe impl<T> Sendable for Task<T> {}
 
 impl<T> Drop for Task<T> {
     fn drop(inout self) {
@@ -39,10 +42,10 @@ impl<T> Task<T> {
 }
 
 // Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(sink job))`.
-pub fn spawn<T>(sink f: once fn() -> T) -> Task<T> {
+pub fn spawn<T: Sendable>(sink f: @sendable once fn() -> T) -> Task<T> {
     unsafe {
         let slot: Ptr<T> = ptr_alloc(1)
-        let fp: Ptr<once fn() -> T> = ptr_alloc(1)
+        let fp: Ptr<@sendable once fn() -> T> = ptr_alloc(1)
         fp.write(sink f)
         let raw = aster_task_spawn_any(fp.as_raw(), slot.as_raw(), slot.type_info())
         fp.free()
@@ -63,6 +66,6 @@ pub fn yield() {
 // Runs f and g at the same time, f here and g on the work-stealing task pool, and returns when both are done.
 // Unlike spawn, they may borrow this function's variables, since neither outlives the call; the usual rule for
 // two closures in one call keeps them from changing the same variable. Under heavy nesting, g runs here after f.
-pub fn join(f: borrow fn(), g: borrow fn()) {
+pub fn join(f: @sendable borrow fn(), g: @sendable borrow fn()) {
     unsafe { aster_task_join_both(f, g) }
 }
