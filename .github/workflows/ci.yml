@@ -20,8 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: dspaccapeli/aster
-          # D16 is required by the task API (aster#19).
-          ref: 12f67b7020b3a8b91b05339f481129b7380576e3
+          ref: refs/tags/v0.0.4
           path: .aster-toolchain
 
       - uses: actions/setup-go@v5
