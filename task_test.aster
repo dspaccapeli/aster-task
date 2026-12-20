@@ -9,7 +9,7 @@ struct Msg {
     text: str,
 }
 
-fn spawn_generic<T>(sink v: T) -> Task<T> {
+fn spawn_generic<T: Sendable>(sink v: T) -> Task<T> {
     return spawn([sink v] || v)
 }
 

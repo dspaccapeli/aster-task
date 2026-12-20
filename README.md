@@ -15,6 +15,7 @@
 - **No `async`/`await` coloring.** Tasks run on a work-stealing pool (one worker thread per CPU) with 512 KB stacks and register automatically with Aster's runtime Parker hook when imported.
 - **Seamless `std/sync`, `std/time`, and `@aster/net` integration.** Waiting on channels, `Mutex`, `select`, `time.sleep`, or non-blocking sockets parks the task instead of blocking its worker thread.
 - **Scoped fork-join (`task.join`).** Borrow disjoint local variables across parallel branches without moving or cloning them—enforced by Aster's call-site aliasing rules.
+- **No data races in safe code.** The compiler checks that whatever a task captures or returns may be used from another thread (`Sendable`).
 - **Deterministic cleanup.** Dropping a `Task<T>` without calling `.join()` lets it finish on its own and drops its result automatically.
 
 ## Install
@@ -26,7 +27,7 @@ name = "my-app"
 allow_unsafe = ["@aster/task"]
 
 [deps]
-"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", tag = "v0.0.1" }
+"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", tag = "v0.0.2" }
 ```
 
 Fetch and pin its SHA-256 in `aster.lock`:
@@ -71,9 +72,9 @@ fn main() -> i32 {
 
 | Item | Description |
 | :--- | :--- |
-| `spawn<T>(sink f: once fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task |
+| `spawn<T: Sendable>(sink f: @sendable once fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task. What it captures and returns must be `Sendable` |
 | `Task<T>.join(sink self) -> T` | Parks until the task finishes and returns its result |
-| `join(f: borrow fn(), g: borrow fn())` | Runs `f` here and `g` on the work-stealing pool; returns when both finish |
+| `join(f: @sendable borrow fn(), g: @sendable borrow fn())` | Runs `f` here and `g` on the work-stealing pool; returns when both finish |
 | `sleep(ms: i64)` | Parks the task for `ms` milliseconds while other tasks run |
 | `yield()` | Yields the current worker to other runnable tasks |
 
