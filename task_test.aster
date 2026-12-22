@@ -52,13 +52,13 @@ fn detached_task_runs_and_drops() {
 fn fork_join_borrows_disjoint_locals() {
     var left = 0 as i64
     var right = 0 as i64
-    join(|| {
+    join(inout [left] || {
         var i = 1 as i64
         while i <= 100 {
             left += i
             i += 1
         }
-    }, || {
+    }, inout [right] || {
         var i = 1 as i64
         while i <= 100 {
             right += i * 2
@@ -67,6 +67,32 @@ fn fork_join_borrows_disjoint_locals() {
     })
     test.eq(left, 5050 as i64)
     test.eq(right, 10100 as i64)
+}
+
+// An `fn` only reads what it holds, so both sides may run the same one at once.
+fn both(n: i64, f: @sendable fn(i64) -> i64) -> i64 {
+    var a = 0 as i64
+    var b = 0 as i64
+    join(inout [a, n, f] || { a = f(n) }, inout [b, n, f] || { b = f(n + 1) })
+    return a + b
+}
+
+@test
+fn fork_join_shares_a_reading_closure() {
+    let factor = 10 as i64
+    test.eq(both(1, [factor] |x| x * factor), 30 as i64)
+}
+
+@test
+fn a_task_owns_a_closure_with_state() {
+    let start = 40 as i64
+    var next: @sendable inout fn() -> i64 = [sink start] || {
+        start += 1
+        return start
+    }
+    let _ = next()
+    let t = spawn([sink next] || next())
+    test.eq(t.join(), 42 as i64)
 }
 
 @test
@@ -80,7 +106,7 @@ fn many_tasks_channel_and_mutex() {
         let tx = rx.sender()
         let m = total.clone()
         let n = i
-        let t = spawn([sink tx, sink m, n] || {
+        let t = spawn([sink tx, sink m, sink n] || {
             yield()
             m.lock(|acc| { acc += 1 })
             let _ = tx.send(n)
@@ -91,7 +117,7 @@ fn many_tasks_channel_and_mutex() {
     }
 
     var sum = 0 as i64
-    rx.each(|v| { sum += v })
+    rx.each(inout [sum] |v| { sum += v })
     test.eq(sum, count * (count + 1) / 2)
     test.eq(total.lock(|acc| acc), count)
 }
@@ -110,12 +136,12 @@ fn select_with_timeout_in_tasks() {
     var got = 0 as i64
     var done = false
     while !done {
-        let ok = sync.select(|s| {
-            s.recv(rx, |v| {
+        let ok = sync.select(inout [rx, got, done, timed_out] |s| {
+            s.recv(rx, inout [got, done] |v| {
                 got = v
                 done = true
             })
-            s.timeout(5, || {
+            s.timeout(5, inout [timed_out] || {
                 timed_out = true
             })
         })

@@ -8,17 +8,17 @@
 // tasks and threads share. A task has a 512 KB stack. A C call that blocks, such as reading a file, still holds its
 // worker. Where the runtime cannot switch stacks (another CPU, or tcc), a task is a thread.
 
-extern "C" fn aster_task_spawn_any(f_ptr: rawptr, slot: rawptr, ti: rawptr) -> rawptr
-extern "C" fn aster_task_join_any(t: rawptr)
-extern "C" fn aster_task_release(t: rawptr)
+extern "C" fn aster_task_spawn_any(f_ptr: Ptr<unit>, slot: Ptr<unit>, ti: Ptr<unit>) -> Ptr<unit>
+extern "C" fn aster_task_join_any(t: Ptr<unit>)
+extern "C" fn aster_task_release(t: Ptr<unit>)
 extern "C" fn aster_task_sleep_ms(ms: i64)
 extern "C" fn aster_task_yield()
-extern "C" fn aster_task_join_both(f: @sendable borrow fn(), g: @sendable borrow fn())
+extern "C" fn aster_task_join_both(f: @sendable inout fn(), g: @sendable inout fn())
 
 // A running task returning a value of type T. Dropping it without join lets the task finish on its own
 // and drops its result.
 pub struct Task<T> {
-    raw: rawptr,
+    raw: Ptr<unit>,
     slot: Ptr<T>,
 }
 
@@ -42,10 +42,10 @@ impl<T> Task<T> {
 }
 
 // Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(job))`.
-pub fn spawn<T: Sendable>(sink f: @sendable once fn() -> T) -> Task<T> {
+pub fn spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T> {
     unsafe {
-        let slot: Ptr<T> = ptr_alloc(1)
-        let fp: Ptr<@sendable once fn() -> T> = ptr_alloc(1)
+        let slot = Ptr<T>.alloc(1)
+        let fp = Ptr<@sendable sink fn() -> T>.alloc(1)
         fp.write(f)
         let raw = aster_task_spawn_any(fp.as_raw(), slot.as_raw(), slot.type_info())
         fp.free()
@@ -64,8 +64,10 @@ pub fn yield() {
 }
 
 // Runs f and g at the same time, f here and g on the work-stealing task pool, and returns when both are done.
-// Unlike spawn, they may borrow this function's variables, since neither outlives the call; the usual rule for
-// two closures in one call keeps them from changing the same variable. Under heavy nesting, g runs here after f.
-pub fn join(f: @sendable borrow fn(), g: @sendable borrow fn()) {
-    unsafe { aster_task_join_both(f, g) }
+// Unlike spawn, they may borrow the caller's variables, since neither outlives the call; the usual rule for
+// two closures in one call keeps them from changing the same variable. Under heavy nesting, g runs here after f:
+//
+//     task.join(inout [left] || { left = 20 }, inout [right] || { right = 22 })
+pub fn join(f: @sendable inout fn(), g: @sendable inout fn()) {
+    unsafe { aster_task_join_both(inout f, inout g) }
 }

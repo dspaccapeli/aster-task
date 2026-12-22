@@ -48,7 +48,7 @@ fn main() -> i32 {
     let rx = sync.Receiver<i64>.new(32)
     for i in 1..101 {
         let tx = rx.sender()
-        let t = task.spawn([sink tx, i] || {
+        let t = task.spawn([sink tx, sink i] || {
             let _ = tx.send(i as i64)
             return 0
         })
@@ -56,13 +56,13 @@ fn main() -> i32 {
     }
 
     var sum = 0 as i64
-    rx.each(|v| { sum += v })
+    rx.each(inout [sum] |v| { sum += v })
     io.println(sum) // 5050
 
     // Fork-join borrows disjoint locals directly:
     var left = 0
     var right = 0
-    task.join(|| { left = 20 }, || { right = 22 })
+    task.join(inout [left] || { left = 20 }, inout [right] || { right = 22 })
     io.println(left + right) // 42
     return 0
 }
@@ -72,9 +72,9 @@ fn main() -> i32 {
 
 | Item | Description |
 | :--- | :--- |
-| `spawn<T: Sendable>(sink f: @sendable once fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task. What it captures and returns must be `Sendable` |
+| `spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task. What it captures and returns must be `Sendable` |
 | `Task<T>.join(sink self) -> T` | Parks until the task finishes and returns its result |
-| `join(f: @sendable borrow fn(), g: @sendable borrow fn())` | Runs `f` here and `g` on the work-stealing pool; returns when both finish |
+| `join(f: @sendable inout fn(), g: @sendable inout fn())` | Runs `f` here and `g` on the work-stealing pool; returns when both finish. They may borrow the caller's variables, but not both change the same one |
 | `sleep(ms: i64)` | Parks the task for `ms` milliseconds while other tasks run |
 | `yield()` | Yields the current worker to other runnable tasks |
 
