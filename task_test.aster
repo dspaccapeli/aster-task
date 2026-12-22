@@ -19,7 +19,7 @@ fn spawn_join_and_generic() {
     test.eq(t1.join(), 42)
 
     let m = Msg { id: 7, text: "hello" }
-    let t2 = spawn_generic(sink m)
+    let t2 = spawn_generic(m)
     test.eq(t2.join(), Msg { id: 7, text: "hello" })
 }
 
@@ -39,7 +39,7 @@ fn detached_task_runs_and_drops() {
         let _ = d.add(1)
         return Msg { id: 1, text: "dropped" }
     })
-    core.drop(sink t)
+    core.drop(t)
     var tries = 0
     while done.load() == 0 && tries < 200 {
         sleep(5)
@@ -86,7 +86,7 @@ fn many_tasks_channel_and_mutex() {
             let _ = tx.send(n)
             return 0
         })
-        core.drop(sink t)
+        core.drop(t)
         i += 1
     }
 

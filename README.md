@@ -52,7 +52,7 @@ fn main() -> i32 {
             let _ = tx.send(i as i64)
             return 0
         })
-        core.drop(sink t)
+        core.drop(t)
     }
 
     var sum = 0 as i64
