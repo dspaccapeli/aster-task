@@ -52,13 +52,13 @@ fn detached_task_runs_and_drops() {
 fn fork_join_borrows_disjoint_locals() {
     var left = 0 as i64
     var right = 0 as i64
-    join(inout [left] || {
+    join([left] || {
         var i = 1 as i64
         while i <= 100 {
             left += i
             i += 1
         }
-    }, inout [right] || {
+    }, [right] || {
         var i = 1 as i64
         while i <= 100 {
             right += i * 2
@@ -73,7 +73,7 @@ fn fork_join_borrows_disjoint_locals() {
 fn both(n: i64, f: @sendable fn(i64) -> i64) -> i64 {
     var a = 0 as i64
     var b = 0 as i64
-    join(inout [a, n, f] || { a = f(n) }, inout [b, n, f] || { b = f(n + 1) })
+    join([a, n, f] || { a = f(n) }, [b, n, f] || { b = f(n + 1) })
     return a + b
 }
 
@@ -117,7 +117,7 @@ fn many_tasks_channel_and_mutex() {
     }
 
     var sum = 0 as i64
-    rx.each(inout [sum] |v| { sum += v })
+    rx.each([sum] |v| { sum += v })
     test.eq(sum, count * (count + 1) / 2)
     test.eq(total.lock(|acc| acc), count)
 }
@@ -136,12 +136,12 @@ fn select_with_timeout_in_tasks() {
     var got = 0 as i64
     var done = false
     while !done {
-        let ok = sync.select(inout [rx, got, done, timed_out] |s| {
-            s.recv(rx, inout [got, done] |v| {
+        let ok = sync.select([rx, got, done, timed_out] |s| {
+            s.recv(rx, [got, done] |v| {
                 got = v
                 done = true
             })
-            s.timeout(5, inout [timed_out] || {
+            s.timeout(5, [timed_out] || {
                 timed_out = true
             })
         })

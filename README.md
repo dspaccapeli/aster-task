@@ -56,13 +56,13 @@ fn main() -> i32 {
     }
 
     var sum = 0 as i64
-    rx.each(inout [sum] |v| { sum += v })
+    rx.each([sum] |v| { sum += v })
     io.println(sum) // 5050
 
     // Fork-join borrows disjoint locals directly:
     var left = 0
     var right = 0
-    task.join(inout [left] || { left = 20 }, inout [right] || { right = 22 })
+    task.join([left] || { left = 20 }, [right] || { right = 22 })
     io.println(left + right) // 42
     return 0
 }

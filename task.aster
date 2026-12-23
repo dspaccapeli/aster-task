@@ -67,7 +67,7 @@ pub fn yield() {
 // Unlike spawn, they may borrow the caller's variables, since neither outlives the call; the usual rule for
 // two closures in one call keeps them from changing the same variable. Under heavy nesting, g runs here after f:
 //
-//     task.join(inout [left] || { left = 20 }, inout [right] || { right = 22 })
+//     task.join([left] || { left = 20 }, [right] || { right = 22 })
 pub fn join(f: @sendable inout fn(), g: @sendable inout fn()) {
     unsafe { aster_task_join_both(inout f, inout g) }
 }
