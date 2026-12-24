@@ -1,0 +1,5 @@
+name = "task-bench"
+allow_unsafe = ["@aster/task"]
+
+[deps]
+"@aster/task" = { path = ".." }

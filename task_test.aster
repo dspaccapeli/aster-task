@@ -3,7 +3,6 @@ import "std/sync"
 import "std/test"
 import "std/vec"
 
-@derive(Eq, Debug)
 struct Msg {
     id: i64,
     text: str,
@@ -19,7 +18,7 @@ fn spawn_join_and_generic() {
     test.eq(t1.join(), 42)
 
     let m = Msg { id: 7, text: "hello" }
-    let t2 = spawn_generic(sink m)
+    let t2 = spawn_generic(m)
     test.eq(t2.join(), Msg { id: 7, text: "hello" })
 }
 
@@ -39,7 +38,7 @@ fn detached_task_runs_and_drops() {
         let _ = d.add(1)
         return Msg { id: 1, text: "dropped" }
     })
-    core.drop(sink t)
+    core.drop(t)
     var tries = 0
     while done.load() == 0 && tries < 200 {
         sleep(5)
@@ -52,13 +51,13 @@ fn detached_task_runs_and_drops() {
 fn fork_join_borrows_disjoint_locals() {
     var left = 0 as i64
     var right = 0 as i64
-    join(|| {
+    join([left] || {
         var i = 1 as i64
         while i <= 100 {
             left += i
             i += 1
         }
-    }, || {
+    }, [right] || {
         var i = 1 as i64
         while i <= 100 {
             right += i * 2
@@ -67,6 +66,57 @@ fn fork_join_borrows_disjoint_locals() {
     })
     test.eq(left, 5050 as i64)
     test.eq(right, 10100 as i64)
+}
+
+// An `fn` only reads what it holds, so both sides may run the same one at once.
+fn both(n: i64, f: @sendable fn(i64) -> i64) -> i64 {
+    var a = 0 as i64
+    var b = 0 as i64
+    join([a, n, f] || { a = f(n) }, [b, n, f] || { b = f(n + 1) })
+    return a + b
+}
+
+@test
+fn fork_join_shares_a_reading_closure() {
+    let factor = 10 as i64
+    test.eq(both(1, [factor] |x| x * factor), 30 as i64)
+}
+
+@test
+fn a_task_owns_a_closure_with_state() {
+    let start = 40 as i64
+    var next: @sendable inout fn() -> i64 = [sink start] || {
+        start += 1
+        return start
+    }
+    let _ = next()
+    let t = spawn(next)
+    test.eq(t.join(), 42 as i64)
+}
+
+// Counts how often it is dropped.
+struct Tracked {
+    n: i32,
+    drops: sync.Atomic,
+}
+
+impl Drop for Tracked {
+    fn drop(inout self) {
+        let _ = self.drops.add(1)
+    }
+}
+
+// An `fn` keeps what it holds when it is called, so the task has to drop that, and before join returns.
+@test
+fn a_task_drops_what_a_reusable_closure_holds() {
+    let drops = sync.Atomic.new(0)
+    let held = Tracked { n: 42, drops: drops.clone() }
+    let get: @sendable fn() -> i32 = [sink held] || held.n
+    test.eq(get(), 42)
+    test.eq(drops.load(), 0 as i64)
+    let t = spawn(get)
+    test.eq(t.join(), 42)
+    test.eq(drops.load(), 1 as i64)
 }
 
 @test
@@ -80,18 +130,18 @@ fn many_tasks_channel_and_mutex() {
         let tx = rx.sender()
         let m = total.clone()
         let n = i
-        let t = spawn([sink tx, sink m, n] || {
+        let t = spawn([sink tx, sink m, sink n] || {
             yield()
             m.lock(|acc| { acc += 1 })
             let _ = tx.send(n)
             return 0
         })
-        core.drop(sink t)
+        core.drop(t)
         i += 1
     }
 
     var sum = 0 as i64
-    rx.each(|v| { sum += v })
+    rx.each([sum] |v| { sum += v })
     test.eq(sum, count * (count + 1) / 2)
     test.eq(total.lock(|acc| acc), count)
 }
@@ -110,12 +160,12 @@ fn select_with_timeout_in_tasks() {
     var got = 0 as i64
     var done = false
     while !done {
-        let ok = sync.select(|s| {
-            s.recv(rx, |v| {
+        let ok = sync.select([rx, got, done, timed_out] |s| {
+            s.recv(rx, [got, done] |v| {
                 got = v
                 done = true
             })
-            s.timeout(5, || {
+            s.timeout(5, [timed_out] || {
                 timed_out = true
             })
         })

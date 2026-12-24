@@ -7,8 +7,8 @@
 
 #include "runtime.h"
 
-#if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 1
-#error "@aster/task requires ASTER_RUNTIME_ABI == 1"
+#if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 2
+#error "@aster/task requires ASTER_RUNTIME_ABI == 2 (Aster v0.0.8)"
 #endif
 
 #include <sys/mman.h>
@@ -38,8 +38,7 @@
 #endif
 
 /* ASTER_NO_TASK_SWITCH forces the fallback, for testing it. */
-#if !defined(ASTER_NO_TASK_SWITCH) && !defined(__TINYC__) && \
-    (defined(__aarch64__) || (defined(__x86_64__) && !defined(_WIN32)))
+#if !defined(ASTER_NO_TASK_SWITCH) && (defined(__aarch64__) || (defined(__x86_64__) && !defined(_WIN32)))
 #define ASTER_TASK_SWITCH 1
 #endif
 
@@ -791,6 +790,7 @@ void aster_task_main(AsterTask* t) {
     __sanitizer_finish_switch_fiber(NULL, &w->stack_bottom, &w->stack_size);
 #endif
     ((void (*)(void*, void*))t->fn.fn)(t->fn.env, t->result_slot);
+    aster_owned_fn_called(&t->fn); /* before done: whatever f still held is dropped once join returns */
     pthread_mutex_lock(&t->mu);
     t->done = true;
     if (t->joiner) {
@@ -1009,6 +1009,7 @@ static void task_release(AsterTask* t) {
 static void* task_thread_main(void* arg) {
     AsterTask* t = (AsterTask*)arg;
     ((void (*)(void*, void*))t->fn.fn)(t->fn.env, t->result_slot);
+    aster_owned_fn_called(&t->fn); /* before done: whatever f still held is dropped once join returns */
     pthread_mutex_lock(&t->mu);
     t->done = true;
     if (t->joiner) {
