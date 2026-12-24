@@ -1,0 +1,23 @@
+// Spawns 100k tasks in batches of 1,000 and joins them: task creation, a switch per task, and join.
+import "std/io"
+import "@aster/task"
+import "std/vec"
+
+fn main() -> i32 {
+    var total: i64 = 0
+    for batch in 0..100 {
+        var tasks = vec.Vec<task.Task<i32>>.with_capacity(1000)
+        for i in 0..1000 {
+            let n = batch * 1000 + i
+            tasks.push(task.spawn([sink n] || (n % 7) as i32))
+        }
+        while tasks.len() > 0 {
+            match tasks.pop() {
+                Option.Some(t) => total += t.join() as i64
+                Option.None => {}
+            }
+        }
+    }
+    io.println(total)
+    return 0
+}
