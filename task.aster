@@ -6,7 +6,7 @@
 //
 // The rules are thread.spawn's: what the closure captures with `sink` moves to the task, and std/sync's types are how
 // tasks and threads share. A task has a 512 KB stack. A C call that blocks, such as reading a file, still holds its
-// worker. Where the runtime cannot switch stacks (another CPU, or tcc), a task is a thread.
+// worker. Where the runtime cannot switch stacks (on a CPU other than arm64 and x86-64), a task is a thread.
 
 extern "C" fn aster_task_spawn_any(f_ptr: Ptr<unit>, slot: Ptr<unit>, ti: Ptr<unit>) -> Ptr<unit>
 extern "C" fn aster_task_join_any(t: Ptr<unit>)
@@ -41,7 +41,8 @@ impl<T> Task<T> {
     }
 }
 
-// Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(job))`.
+// Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(job))`. A variable that
+// holds an `fn` or `inout fn` can be given as it is, and moves too: `task.spawn(f)`.
 pub fn spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T> {
     unsafe {
         let slot = Ptr<T>.alloc(1)

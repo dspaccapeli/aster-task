@@ -3,7 +3,6 @@ import "std/sync"
 import "std/test"
 import "std/vec"
 
-@derive(Eq, Debug)
 struct Msg {
     id: i64,
     text: str,
@@ -91,8 +90,33 @@ fn a_task_owns_a_closure_with_state() {
         return start
     }
     let _ = next()
-    let t = spawn([sink next] || next())
+    let t = spawn(next)
     test.eq(t.join(), 42 as i64)
+}
+
+// Counts how often it is dropped.
+struct Tracked {
+    n: i32,
+    drops: sync.Atomic,
+}
+
+impl Drop for Tracked {
+    fn drop(inout self) {
+        let _ = self.drops.add(1)
+    }
+}
+
+// An `fn` keeps what it holds when it is called, so the task has to drop that, and before join returns.
+@test
+fn a_task_drops_what_a_reusable_closure_holds() {
+    let drops = sync.Atomic.new(0)
+    let held = Tracked { n: 42, drops: drops.clone() }
+    let get: @sendable fn() -> i32 = [sink held] || held.n
+    test.eq(get(), 42)
+    test.eq(drops.load(), 0 as i64)
+    let t = spawn(get)
+    test.eq(t.join(), 42)
+    test.eq(drops.load(), 1 as i64)
 }
 
 @test
