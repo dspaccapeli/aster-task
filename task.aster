@@ -42,12 +42,12 @@ impl<T> Task<T> {
 }
 
 // Starts f as a task. What f captures with `sink` moves to it: `task.spawn([sink job] || work(job))`. A variable that
-// holds an `fn` or `inout fn` can be given as it is, and moves too: `task.spawn(f)`.
+// holds an `fn` or `inout fn` can be given as it is, and moves too: `task.spawn(sink f)`.
 pub fn spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T> {
     unsafe {
         let slot = Ptr<T>.alloc(1)
         let fp = Ptr<@sendable sink fn() -> T>.alloc(1)
-        fp.write(f)
+        fp.write(sink f)
         let raw = aster_task_spawn_any(fp.as_raw(), slot.as_raw(), slot.type_info())
         fp.free()
         return Task { raw: raw, slot: slot }
