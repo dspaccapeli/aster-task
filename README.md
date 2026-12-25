@@ -27,10 +27,10 @@ name = "my-app"
 allow_unsafe = ["@aster/task"]
 
 [deps]
-"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", tag = "v0.0.3" }
+"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", tag = "v0.0.4" }
 ```
 
-This version needs Aster v0.0.8 or later.
+This version needs Aster v0.0.9 or later.
 
 Fetch and pin its SHA-256 in `aster.lock`:
 
@@ -54,7 +54,7 @@ fn main() -> i32 {
             let _ = tx.send(i as i64)
             return 0
         })
-        core.drop(t)
+        core.drop(sink t)
     }
 
     var sum = 0 as i64
@@ -74,7 +74,7 @@ fn main() -> i32 {
 
 | Item | Description |
 | :--- | :--- |
-| `spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task. What it captures and returns must be `Sendable`. A variable that holds an `fn` or `inout fn` can be given as it is |
+| `spawn<T: Sendable>(sink f: @sendable sink fn() -> T) -> Task<T>` | Starts `f` as a lightweight task; captured `sink` values move to the task. What it captures and returns must be `Sendable`. A variable that holds an `fn` or `inout fn` can be given as it is: `spawn(sink f)` |
 | `Task<T>.join(sink self) -> T` | Parks until the task finishes and returns its result |
 | `join(f: @sendable inout fn(), g: @sendable inout fn())` | Runs `f` here and `g` on the work-stealing pool; returns when both finish. They may borrow the caller's variables, but not both change the same one |
 | `sleep(ms: i64)` | Parks the task for `ms` milliseconds while other tasks run |
